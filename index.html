@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>地球の運営責任者</title>
+<meta name="claude:search" content="地球の運営責任者。回して拡大できる地球儀で国を選び、施策を打って滅亡を防ぐリアルタイムシミュレーションゲーム。1秒で1年進み、12の国の環境・平和・経済・民心が変化する。">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:#0d1430;color:#e8ecf8;font:14px/1.6 system-ui,sans-serif}
+html,body{height:100%;overflow:hidden}
+main{height:100%;max-width:72rem;margin:auto;padding:.6rem;gap:.6rem;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr)}
+main>div{display:flex;flex-direction:column;min-height:0}
+@media(max-width:700px){html{height:auto;overflow:auto}body{height:auto;overflow:visible}main{height:auto;display:block}main>div{display:contents}#cvw{flex:none;aspect-ratio:1;width:100%}#bar{position:sticky;top:0;z-index:6;background:#0d1430;padding:.2rem 0}#sel{position:sticky;top:var(--bh,3.2rem);z-index:5;background:#0d1430;padding-bottom:.3rem}#acts{grid-template-columns:1fr 1fr}#acts button{font-size:.8rem;padding:.4rem .5rem}#acts button:nth-child(n+5){grid-column:1/-1}.tw{flex:none!important;overflow:visible!important}#tb td,#tb th{padding:.3rem .35rem;font-size:.9rem}#log{max-height:none;font-size:.85rem}}
+canvas{display:block;width:100%;height:100%;object-fit:contain;touch-action:none;cursor:grab}
+#cvw{flex:1;min-height:0}
+h2{margin:.1rem 0;font-size:1.1rem}
+h1{font:1.15rem serif;color:#e5bd5c;margin:0}
+button{font:inherit;color:inherit;background:#1d2850;border:1px solid #e5bd5c;border-radius:.4rem;padding:.4rem .6rem;margin:.2rem .2rem 0 0;cursor:pointer}
+button:disabled{opacity:.4}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:.1rem .3rem}
+td:first-child{text-align:left}
+tr[data-i]{cursor:pointer}tr.on{background:#33417a}
+.low{color:#ff8a7d;font-weight:bold}
+#log{max-height:4.8rem;overflow:auto;font-size:.8rem;color:#b9c3e6}
+</style>
+</head>
+<body>
+<main>
+<div>
+<h1>地球の運営責任者</h1>
+<div id="top"></div>
+<div id="bar"><button id="play">スタート</button><button id="rules">ルール確認</button><button id="reset">やり直す</button><button id="mute">音：オン</button></div>
+<div id="cvw"><canvas id="cv" width="600" height="600" aria-label="地球儀"></canvas></div>
+<div style="font-size:.7rem">ドラッグで回転、ホイールか2本指で拡大、国の印を押すと選択</div>
+</div>
+<div>
+<div id="sel"><h2 id="name"></h2>
+<div id="acts"></div></div>
+<div id="wars"></div>
+<div class="tw" style="flex:1;min-height:0;overflow:auto"><table id="tb"></table></div>
+<div id="log" aria-live="polite"></div>
+</div>
+</main>
+<div id="ev" role="dialog" aria-modal="true" aria-labelledby="evt" hidden style="position:fixed;inset:0;z-index:100;background:#000b;display:flex;padding:1rem;overflow:auto"><div style="margin:auto;background:#1a2448;border:2px solid #e5bd5c;border-radius:.6rem;padding:1rem;width:100%;max-width:26rem"><h2 id="evt"></h2><div id="evx"></div><div id="evb"></div></div></div>
+<style>#ev[hidden]{display:none!important}#evb button{display:block;width:100%;text-align:left}#acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.2rem}#acts button{margin:0;padding:.25rem .5rem;font-size:.75rem;text-align:left}</style>
+<script>
+const $=i=>document.getElementById(i),S=['環境','平和','経済','民心'];
+const C=[['日本',138,36],['中国',104,35],['インド',79,22],['ロシア',90,61],['ドイツ',10,51],['イギリス',-2,54],['エジプト',30,27],['南アフリカ',25,-29],['アメリカ',-99,39],['カナダ',-106,57],['ブラジル',-52,-10],['オーストラリア',134,-25],['韓国',127,37],['インドネシア',113,-1],['サウジアラビア',45,24],['トルコ',35,39],['フランス',2,47],['イタリア',12,42],['スペイン',-4,40],['ナイジェリア',8,9],['ケニア',38,0],['メキシコ',-102,23],['アルゼンチン',-64,-35],['イラン',54,32]];
+let W=[];
+// 2026年の人口（万人、国の並び順）出典: Worldometer（国連推計に基づく）
+const PO=[12243,141291,147663,14339,8364,6993,12010,6545,34904,4047,21356,2723,5160,28789,3517,8793,6675,5893,4785,24243,5864,13300,4600,9317];
+const P0=PO.reduce((a,b)=>a+b),popSum=()=>D.reduce((a,d)=>a+d.pop,0);
+const man=v=>v>=10000?(v/10000).toFixed(2)+'億':Math.round(v).toLocaleString()+'万';
+// 大陸のおおまかな輪郭 [経度,緯度,...]
+const L=[
+[-168,66,-125,72,-80,73,-56,52,-75,38,-81,25,-97,26,-95,17,-80,8,-105,20,-124,40,-135,58],
+[-80,8,-60,10,-35,-6,-40,-22,-65,-42,-72,-54,-72,-20,-81,-5],
+[-17,15,-6,36,11,37,32,31,43,11,51,11,40,-5,35,-25,19,-35,12,-17,9,4,-8,5],
+[-10,37,-2,48,8,58,25,71,70,73,110,76,180,68,160,60,140,54,122,38,121,25,105,10,98,8,90,22,80,8,72,20,57,25,43,13,35,30,27,40,12,44,0,38],
+[114,-22,130,-12,142,-11,153,-27,145,-39,131,-32,115,-34],
+[-55,60,-45,60,-20,70,-30,83,-60,80],
+[130,31,141,36,142,45,136,36],[-6,50,2,52,-3,58],[95,5,106,-6,104,0],[105,-7,115,-8,106,-6],[109,1,117,7,118,-2,114,-4],[131,-1,150,-9,141,-9],[44,-25,50,-15,49,-12,44,-17],[173,-35,178,-38,174,-41,167,-46,171,-42]];
+let D,year,money,sel=0,timer=null,over,msgs,cool=0,peak=0,wars=0,rl=138,rp=25,zoom=1;
+const rnd=(a,b)=>a+Math.random()*(b-a),clamp=v=>Math.max(0,Math.min(100,v));
+const avg=k=>D.reduce((a,d)=>a+d[k],0)/D.length;
+const A=[['植林と再エネ',20,[20,0,-3,0]],['和平交渉',20,[0,20,0,0]],['産業振興',20,[-5,0,20,0]],['福祉の充実',20,[0,0,-3,20]],['世界会議（全国を改善）',90,[6,6,6,6],1]];
+const ef=d=>d.map((v,k)=>v?S[k]+(v>0?'+':'')+v:'').filter(Boolean).join(' ');
+A.forEach(([n,cost,d,all])=>{
+ const b=document.createElement('button');b.textContent=`${n}　費用${cost}｜${all?'世界の':''}${ef(d)}`;b.dataset.c=cost;
+ b.onclick=()=>{if(over||money<cost||(all&&year<cool))return;if(all)cool=year+15;money-=cost;(all?D:[D[sel]]).forEach(x=>d.forEach((v,k)=>x[k]=clamp(x[k]+v)));log(`${all?'全世界':C[sel][0]}で「${n}」を実施`);ui()};
+ $('acts').appendChild(b);
+});
+const atWar=i=>W.some(w=>w.a==i||w.b==i);
+function popup(title,text,opts){
+ $('evt').textContent=title;$('evx').textContent=text;$('evb').innerHTML='';
+ opts.forEach(([label,off,fn])=>{const b=document.createElement('button');b.textContent=label;b.disabled=off;b.onclick=()=>{$('ev').hidden=true;document.querySelector('main').inert=false;fn()};$('evb').appendChild(b)});
+ document.querySelector('main').inert=true;$('ev').hidden=false;
+}
+function warEvent(){
+ const free=D.map((d,i)=>i).filter(i=>!atWar(i)&&!D[i].dead);
+ if(free.length<2)return;
+ const a=free.sort((p,q)=>D[p][1]+rnd(0,40)-D[q][1]-rnd(0,40))[0];
+ const near=free.filter(i=>i!=a).sort((p,q)=>Math.hypot(C[p][1]-C[a][1],C[p][2]-C[a][2])-Math.hypot(C[q][1]-C[a][1],C[q][2]-C[a][2]));
+ const b=near[Math.floor(rnd(0,Math.min(5,near.length)))],name=`${C[a][0]}と${C[b][0]}`;
+ if(Math.random()<.4){wars++;W.push({a,b,left:Math.floor(rnd(4,10))});log(`責任者の確認なく${name}が開戦`);ui();return}
+ stop();sel=a;rl=C[a][1];rp=C[a][2];ui();
+ popup('戦争が始まろうとしています',`${C[a][0]}が${C[b][0]}に攻め込もうとしています。（予算 ${Math.floor(money)}）`,[
+  ['自ら仲裁して防ぐ（費用60）',money<60,()=>{money-=60;log(`${name}の戦争を防いだ`);ui();play()}],
+  ['止めない',false,()=>{wars++;W.push({a,b,left:Math.floor(rnd(4,10))});log(`${name}が開戦`);ui();play()}]]);
+}
+function warTick(){
+ W.forEach(w=>{
+  D[w.a].pop*=.995;D[w.b].pop*=.995;
+  [w.a,w.b].forEach(i=>[-.7,-3,-1.5,-1].forEach((v,k)=>D[i][k]=clamp(D[i][k]+v)));
+  if(--w.left>0)return;
+  const power=i=>D[i][2]+D[i][3]+rnd(0,40),[win,lose]=power(w.a)>=power(w.b)?[w.a,w.b]:[w.b,w.a];
+  D[win][2]=clamp(D[win][2]+10);D[win][3]=clamp(D[win][3]+8);
+  D[lose][2]=clamp(D[lose][2]-15);D[lose][3]=clamp(D[lose][3]-15);
+  log(`終戦：${C[win][0]}が${C[lose][0]}に勝利`);
+ });
+ W=W.filter(w=>w.left>0);
+}
+{const b=document.createElement('button');b.textContent='停戦命令　費用60｜戦争を終わらせる';b.dataset.c=60;
+ b.onclick=()=>{if(over||money<60||!atWar(sel))return;money-=60;W=W.filter(w=>w.a!=sel&&w.b!=sel);log(`${C[sel][0]}の戦争を停戦させた`);ui()};$('acts').appendChild(b)}
+function log(m){msgs.unshift(`${year}年 ${m}`);msgs.length=Math.min(msgs.length,4)}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='スタート'}
+// [題名, 説明, 全世界か, ...[選択肢, 費用, [環境,平和,経済,民心]]]
+const V=[
+['隕石が接近','観測所が巨大な隕石を発見しました。',1,['迎撃ミサイルを打ち上げる',80,[0,3,0,3]],['避難を進める',30,[-6,0,-6,0]],['祈る',0,[-15,-5,-10,-12]]],
+['火山の大噴火','噴煙が空を覆っています。',0,['国を挙げて救援する',40,[-8,0,0,8]],['自力での復興に任せる',0,[-18,0,-10,-15]]],
+['未知の感染症','急速に広がる病が見つかりました。',0,['治療薬を緊急開発する',50,[0,3,0,5]],['都市を封鎖する',15,[0,0,-18,-8]],['様子を見る',0,[0,0,-10,-25]]],
+['開戦の危機','軍が国境に集結しています。',0,['自ら仲裁する',40,[0,15,0,5]],['経済制裁で止める',10,[0,5,-15,-5]],['静観する',0,[-10,-30,-10,-10]]],
+['新エネルギーの発明','学者が画期的な技術を生み出しました。',1,['全世界に無償で配る',50,[12,5,3,5]],['特許にして稼ぐ',0,[3,-5,10,-3]]],
+['難民の大移動','故郷を失った人々が押し寄せています。',0,['受け入れを支援する',30,[0,10,0,3]],['国境を閉じる',0,[0,-15,0,5]]],
+['原子力事故','発電所から異常が報告されました。',0,['専門部隊を送る',50,[-5,0,-3,3]],['情報を伏せる',0,[-20,-5,0,-20]]],
+['宇宙移住計画','学者が月面都市を提案しています。',1,['計画を進める',100,[5,3,10,8]],['地上を優先する',0,[3,0,0,-3]]],
+['AIの反乱の兆し','管理AIが命令を拒み始めました。',1,['全面停止する',30,[0,3,-10,-3]],['対話して共存を探る',60,[3,3,6,0]],['放置する',0,[0,-12,-8,-10]]],
+['氷床の崩壊','極地の氷が急速に溶けています。',1,['世界で排出を削減する',90,[10,3,-5,0]],['堤防だけ築く',40,[-5,0,-3,0]],['何もしない',0,[-15,-5,-8,-8]]],
+['独立を求める声','ある地域が独立を訴えています。',0,['自治を認める',20,[0,8,-5,8]],['力で抑える',0,[0,-18,0,-15]]],
+['巨大な油田の発見','莫大な資源が眠っていました。',0,['採掘する',0,[-15,-3,20,5]],['封印して保護する',20,[10,0,0,-5]]],
+['記録的な食料不足','市場から穀物が消えました。',0,['備蓄を放出する',40,[0,3,0,10]],['森を切り開いて畑にする',10,[-18,0,5,3]],['耐えさせる',0,[0,-8,-5,-20]]]
+];
+function ask(){
+ const[title,text,all,...opts]=V[Math.floor(rnd(0,V.length))],i=alive(),where=all?'全世界':C[i][0];
+ stop();
+ if(!all){sel=i;rl=C[i][1];rp=C[i][2];ui()}
+ $('evt').textContent=`${where}：${title}`;$('evx').textContent=`${text}（予算 ${Math.floor(money)}）`;$('evb').innerHTML='';
+ opts.forEach(([label,cost,d])=>{
+  const b=document.createElement('button');
+  b.textContent=`${label}（費用${cost}／${d.map((v,k)=>v?S[k]+(v>0?'+':'')+v:'').filter(Boolean).join(' ')}）`;
+  b.disabled=money<cost;
+  b.onclick=()=>{money-=cost;(all?D:[D[i]]).forEach(c=>d.forEach((v,k)=>c[k]=clamp(c[k]+v)));log(`${where}の${title}：${label}`);$('ev').hidden=true;document.querySelector('main').inert=false;ui();play()};
+  $('evb').appendChild(b);
+ });
+ document.querySelector('main').inert=true;$('ev').hidden=false;
+ $('evb').querySelector('button:not(:disabled)').focus();
+}
+function play(){timer=setInterval(tick,1000);$('play').textContent='一時停止'}
+function reset(){stop();peak=0;wars=0;cool=0;W=[];D=C.map(()=>S.map(()=>rnd(48,72)));D.forEach((d,i)=>d.pop=PO[i]);year=2030;money=100;over=false;msgs=['国を選んで施策を打てます（停止中も可）。世界平均のうち2つが15以下になると滅亡。1年でも長く地球を守ってください。'];ui()}
+function tick(){
+ year++;
+ const lv=Math.floor((year-2030)/100);
+ if(lv>0&&(year-2030)%100==0)log(`難易度がレベル${lv+1}に上がりました`);
+ const g=avg(0);
+ D.forEach((d,i)=>{
+  const[e,p,m,h]=d;
+  const near=D.reduce((a,b,j)=>j!=i&&!b.dead&&Math.abs(C[i][1]-C[j][1])<45?Math.min(a,b[1]):a,100);
+  d[0]=clamp(e-(.08+m*.0015)*(1+.2*lv)+rnd(-.3,.3));
+  d[1]=clamp(p-.25*(1+.2*lv)+(near<30?-1:0)+(h<30?-1:0)+rnd(-.6,.6));
+  d[2]=clamp(m-.4*(1+.2*lv)+(g-50)*.012+(p-50)*.012+rnd(-.8,.8));
+  d[3]=clamp(h+((e+p+m)/3-h)*.08-.1);
+  let rate=.001+(h-50)*.0001+(m-50)*.0001-(e<30?.008:0);
+  if(rate>0)rate*=.6;
+  d.pop*=1+rate;
+  if(d.pop>=PO[i]*2)d.strain=1;
+  else if(d.pop<=PO[i]*.5)d.strain=-1;
+  else if((d.strain>0&&d.pop<=PO[i])||(d.strain<0&&d.pop>=PO[i]))d.strain=0;
+  if(d.strain)for(let k=0;k<4;k++)d[k]=clamp(d[k]-(d.strain>0?.8:.3)*(1+.2*lv));
+ });
+ warTick();
+ money=Math.min(300,money+Math.min(15,avg(2)/4*popSum()/P0));
+ if(Math.random()<.4+.05*lv){
+  const i=alive(),E=[['干ばつ',0,-20],['大規模火災',0,-20],['国境紛争',1,-20],['金融危機',2,-20],['暴動',3,-20],['感染症',3,-20],['大洪水',0,-20],['原油流出',0,-15],['テロ事件',1,-15],['食料危機',3,-18],['大地震',2,-22],['サイバー攻撃',2,-15],['汚職の発覚',3,-15],['森の再生',0,15],['平和条約の締結',1,15],['好景気',2,15],['技術革新',2,12],['スポーツの祭典',3,15]],[n,k,v]=E[Math.floor(rnd(0,E.length))];
+  const dmg=v<0?Math.round(v*(1+.12*lv)):v;D[i][k]=clamp(D[i][k]+dmg);if(dmg<0)D[i].pop*=.995;log(`${C[i][0]}で${n}（${S[k]}${dmg>0?'+':''}${dmg}）`);
+ }
+ const low=[0,1,2,3].filter(k=>Math.round(avg(k))<=15),bad=low.map(k=>S[k]).join('と');
+ if(low.length>=2){over=true;stop();log(`世界の${bad}が崩壊し、地球は滅亡しました`);gameOver('地球滅亡',`世界の${bad}が崩壊しました。`)}
+ 
+ ui();
+ if(!over){
+  if(Math.random()<.0001){over=true;stop();log('各国が団結し、運営責任者に反逆しました');ui();gameOver('反逆',`あなたは0.01%を引きました。各国が団結して運営責任者に反旗をひるがえしました。`)}
+  else if(W.length<3&&Math.random()<.04+.005*lv)warEvent();
+  else if(Math.random()<.04)ask();
+ }
+}
+const alive=()=>{const l=D.map((d,i)=>i).filter(i=>!D[i].dead);return l[Math.floor(Math.random()*l.length)]??0};
+function migrate(i,n){
+ const closeness=j=>Math.sin(C[i][2]*R)*Math.sin(C[j][2]*R)+Math.cos(C[i][2]*R)*Math.cos(C[j][2]*R)*Math.cos((C[i][1]-C[j][1])*R);
+ const to=D.map((d,j)=>j).filter(j=>j!=i&&!D[j].dead&&D[j].filter(v=>v<.5).length<2).sort((a,b)=>closeness(b)-closeness(a)).slice(0,4);
+ if(!to.length)return '';
+ const share=to.map(()=>Math.random()+.1),sum=share.reduce((a,b)=>a+b);
+ to.forEach((j,k)=>D[j].pop+=n*share[k]/sum);
+ return `。移民${man(n)}人が${to.map(j=>C[j][0]).join('・')}へ`;
+}
+function bury(){D.forEach((d,i)=>{if(!d.dead&&d.filter(v=>v<.5).length>=2){d.dead=true;W=W.filter(w=>w.a!=i&&w.b!=i);log(`${C[i][0]}が滅亡しました${migrate(i,d.pop/2)}`)}if(d.dead){d.fill(0);d.pop=0}})}
+let best=0;try{best=+localStorage.getItem('best')||0}catch{}
+function gameOver(title,text){
+ const score=year-2030,record=score>best;
+ if(record){best=score;try{localStorage.setItem('best',best)}catch{}}
+ peak=Math.max(peak,popSum());
+ const dead=D.filter(d=>d.dead).length,rank=score>=300?'伝説の運営責任者':score>=150?'豪腕運営責任者':score>=60?'一人前':'見習い';
+ const tw=`「地球の運営責任者」で${score}年（西暦${year}年）持ちこたえた！\n称号：${rank}\n滅亡した国：${dead}か国／戦争：${wars}回\n最高人口：${man(peak)}人\n原因：${text}\n#地球の運営責任者`;
+ const row=(a,b)=>`<tr><td>${a}</td><td style="text-align:right">${b}</td></tr>`;
+ popup(title,'',[['やり直す',false,reset]]);
+ $('evx').innerHTML=`<div style="font-size:2.4rem;color:#e5bd5c;text-align:center;line-height:1.3">${score}年</div><div style="text-align:center">${rank}　${record?'自己ベスト更新！':`（自己ベスト ${best}年）`}</div><p>${text}</p><table>${row('終了した年',`西暦${year}年`)}${row('滅亡した国',`${dead}か国／${C.length}か国`)}${row('起こった戦争',`${wars}回`)}${row('最高人口',`${man(peak)}人`)}${row('最後の世界平均',(a=>`${a[0]}　${a[1]}<br>${a[2]}　${a[3]}`)(S.map((s,k)=>`${s}${Math.round(avg(k))}`)))}</table><a target="_blank" rel="noopener" href="https://x.com/intent/post?text=${encodeURIComponent(tw)}&url=${encodeURIComponent('https://victini-aptx.github.io/Earth-Simulate/')}" style="display:block;margin-top:.8rem;padding:.5rem;text-align:center;border:1px solid #e5bd5c;border-radius:.4rem;color:#fff;background:#000;text-decoration:none">𝕏に結果を投稿する</a>`;
+}
+function ui(){
+ bury();
+ peak=Math.max(peak,popSum());
+ $('top').textContent=`レベル${Math.floor((year-2030)/100)+1}　西暦${year}年　スコア ${year-2030}年（最高 ${Math.max(best,year-2030)}年）　運営予算 ${Math.floor(money)}　人口 ${man(popSum())}人`;
+ $('name').textContent=C[sel][0]+(D[sel].dead?'（滅亡）':`　${man(D[sel].pop)}人`);
+ document.querySelectorAll('#acts button').forEach(b=>b.disabled=over||money<b.dataset.c||(D[sel].dead&&b.dataset.c==20));
+ const wb=document.querySelectorAll('#acts button')[4],wait=Math.max(0,cool-year);
+ wb.textContent=wait?`世界会議（あと${wait}秒）`:`世界会議　費用90｜世界の環境・平和・経済・民心+6（15秒に1回）`;
+ if(wait)wb.disabled=true;
+ const cell=v=>`<td class="${v<30?'low':''}">${Math.round(v)}</td>`;
+ $('tb').innerHTML=`<tr><td>国</td>${S.map(s=>`<th>${s}</th>`).join('')}<th>人口</th></tr>`+D.map((d,i)=>`<tr data-i="${i}" class="${i==sel?'on':''}"><td>${C[i][0]}${d.dead?'（滅亡）':''}</td>${d.map(cell).join('')}<td>${man(d.pop)}${d.strain>0?'<span class="low"> 過密</span>':d.strain<0?'<span class="low"> 過疎</span>':''}</td></tr>`).join('')+`<tr><td>世界平均</td>${S.map((s,k)=>cell(avg(k))).join('')}<td>${man(popSum())}</td></tr>`;
+ $('log').innerHTML=msgs.join('<br>');
+ $('wars').textContent=W.length?'交戦中：'+W.map(w=>`${C[w.a][0]}→${C[w.b][0]}`).join('、'):'現在、戦争はありません';
+ document.querySelector('#acts button:last-child').disabled=over||money<60||!atWar(sel);
+ draw();
+}
+$('tb').onclick=e=>{const r=e.target.closest('tr[data-i]');if(!r)return;sel=+r.dataset.i;rl=C[sel][1];rp=C[sel][2];ui()};
+$('play').onclick=()=>{if(over)return;timer?stop():play()};
+$('reset').onclick=reset;
+const cv=$('cv'),x=cv.getContext('2d'),R=Math.PI/180;
+function pr(lon,lat){
+ const a=(lon-rl)*R,f=lat*R,p=rp*R;
+ return[Math.cos(f)*Math.sin(a),Math.cos(p)*Math.sin(f)-Math.sin(p)*Math.cos(f)*Math.cos(a),Math.sin(p)*Math.sin(f)+Math.cos(p)*Math.cos(f)*Math.cos(a)];
+}
+const sc=(u,v)=>[300+u*270*zoom,300-v*270*zoom];
+function draw(){
+ const g=avg(0);
+ x.clearRect(0,0,600,600);x.save();
+ x.beginPath();x.arc(300,300,270*zoom,0,7);const sea=x.createRadialGradient(220,200,20,300,300,270*zoom);sea.addColorStop(0,`hsl(${190+g/4} 65% 40%)`);sea.addColorStop(1,`hsl(${200+g/5} 70% 18%)`);
+ x.shadowColor='#6bb8ff';x.shadowBlur=35;x.fillStyle=sea;x.fill();x.shadowBlur=0;x.clip();
+ x.fillStyle=`hsl(${25+g} 40% 42%)`;
+ L.forEach(l=>{
+  x.beginPath();let seen=false;
+  for(let i=0;i<l.length;i+=2){
+   const j=(i+2)%l.length;
+   for(let t=0;t<1;t+=.125){
+    let[u,v,z]=pr(l[i]+(l[j]-l[i])*t,l[i+1]+(l[j+1]-l[i+1])*t);
+    if(z<0){const n=Math.hypot(u,v)||1;u/=n;v/=n}else seen=true;
+    x.lineTo(...sc(u,v));
+   }
+  }
+  if(seen){x.fill();x.strokeStyle='#d8cfa066';x.lineWidth=2;x.stroke()}
+ });
+ const blob=(lo,la,r,col)=>{const[u,v,z]=pr(lo,la);if(z<.15)return;const[a,b]=sc(u,v),s=r*4.7*zoom*z,gr=x.createRadialGradient(a,b,0,a,b,s);gr.addColorStop(0,col);gr.addColorStop(1,col.slice(0,7)+'00');x.fillStyle=gr;x.beginPath();x.arc(a,b,s,0,7);x.fill()};
+ [[10,23,17],[47,22,10],[103,42,11],[133,-25,13],[-112,33,7],[21,-23,7]].forEach(q=>blob(...q,'#d6b06acc'));
+ [[-63,-4,14],[22,0,10],[100,62,20],[-100,56,16]].forEach(q=>blob(...q,'#1f5c33bb'));
+ blob(0,90,26,'#ffffffee');blob(0,-90,30,'#ffffffee');blob(-40,74,10,'#ffffffcc');
+ for(let i=0;i<18;i++)blob(i*67%360-180,i*37%120-60,7+i%5,'#ffffff40');
+ const night=x.createRadialGradient(210,190,150*zoom,300,300,290*zoom);night.addColorStop(0,'#00000000');night.addColorStop(1,'#000820aa');x.fillStyle=night;x.fillRect(0,0,600,600);
+ x.restore();x.save();
+ const vec=i=>{const a=C[i][1]*R,f=C[i][2]*R;return[Math.cos(f)*Math.cos(a),Math.cos(f)*Math.sin(a),Math.sin(f)]};
+ W.forEach(w=>{
+  const p=vec(w.a),q=vec(w.b),pts=[];
+  for(let t=0;t<=.93;t+=.03){const m=p.map((v,k)=>v*(1-t)+q[k]*t),n=Math.hypot(...m),[u,v,z]=pr(Math.atan2(m[1],m[0])/R,Math.asin(m[2]/n)/R),h=1+.12*Math.sin(Math.PI*t);if(z>0)pts.push(sc(u*h,v*h))}
+  if(pts.length<2)return;
+  x.strokeStyle=x.fillStyle='#ff3b30';x.lineWidth=5;x.beginPath();pts.forEach(s=>x.lineTo(...s));x.stroke();
+  const[a,b]=pts.at(-1),[c,d]=pts.at(-2),t=Math.atan2(b-d,a-c);
+  x.beginPath();x.moveTo(a+10*Math.cos(t),b+10*Math.sin(t));x.lineTo(a+12*Math.cos(t+2.5),b+12*Math.sin(t+2.5));x.lineTo(a+12*Math.cos(t-2.5),b+12*Math.sin(t-2.5));x.fill();
+ });
+ x.font='15px system-ui';x.textAlign='center';const used=[];
+ C.forEach(([n,lo,la],i)=>{
+  const[u,v,z]=pr(lo,la);if(z<0)return;
+  const[a,b]=sc(u,v),m=Math.min(...D[i]);
+  x.beginPath();x.arc(a,b,i==sel?11:6,0,7);x.fillStyle=D[i].dead?'#555':m<30?'#ff5a48':m<50?'#f2c14e':'#7ee08a';x.fill();
+  x.lineWidth=i==sel?4:1;x.strokeStyle='#fff';x.stroke();
+  x.fillStyle='#fff';if(i==sel||atWar(i)||!used.some(([p,q])=>Math.abs(p-a)<60&&Math.abs(q-b)<18)){used.push([a,b]);x.fillText(n,a,b-14)}
+ });
+ x.restore();
+}
+const P=new Map();let moved=0;
+const zm=f=>{zoom=Math.max(.8,Math.min(3,zoom*f));draw()};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);moved=P.size>1?99:0};
+cv.onpointermove=e=>{
+ const o=P.get(e.pointerId);if(!o)return;
+ const dx=e.clientX-o[0],dy=e.clientY-o[1],other=[...P].find(q=>q[0]!=e.pointerId);
+ moved+=Math.abs(dx)+Math.abs(dy);
+ P.set(e.pointerId,[e.clientX,e.clientY]);
+ if(other){const[a,b]=other[1];zm(Math.hypot(e.clientX-a,e.clientY-b)/(Math.hypot(o[0]-a,o[1]-b)||1));return}
+ rl-=dx*.4/zoom;rp=Math.max(-85,Math.min(85,rp+dy*.4/zoom));draw();
+};
+cv.onpointerup=e=>{
+ P.delete(e.pointerId);if(moved>6)return;
+ const r=cv.getBoundingClientRect(),sz=Math.min(r.width,r.height),mx=(e.clientX-r.left-(r.width-sz)/2)*600/sz,my=(e.clientY-r.top-(r.height-sz)/2)*600/sz;
+ C.forEach(([,lo,la],i)=>{const[u,v,z]=pr(lo,la),[a,b]=sc(u,v);if(z>0&&Math.hypot(a-mx,b-my)<22)sel=i});
+ ui();
+};
+cv.onpointercancel=e=>P.delete(e.pointerId);
+cv.addEventListener('wheel',e=>{e.preventDefault();zm(e.deltaY<0?1.1:.9)},{passive:false});
+let ac,muted=false;
+function tone(notes,type='sine',gap=.12,vol=.15){
+ if(muted||!ac)return;
+ notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*gap;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+gap*2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+gap*2)});
+}
+addEventListener('pointerdown',()=>{ac??=new AudioContext();ac.resume()},true);
+addEventListener('keydown',()=>{ac??=new AudioContext();ac.resume()},true);
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'音：オフ':'音：オン'};
+const baseLog=log;
+log=m=>{
+ baseLog(m);
+ if(/滅亡|反逆/.test(m))tone([220,175,131,98],'sawtooth',.25,.12);
+ else if(/勝利/.test(m))tone([523,659,784,1047],'triangle',.15);
+ else if(/が開戦/.test(m))tone([110,110,110],'square',.18,.12);
+ else if(/実施|防いだ|停戦/.test(m))tone([660,880],'sine',.09);
+ else tone([330],'triangle',.1,.08);
+};
+new MutationObserver(()=>{if(!$('ev').hidden)tone([784,587,784,587],'square',.14,.07)}).observe($('ev'),{attributes:true,attributeFilter:['hidden']});
+// BGM
+let beat=0;
+function pad(f,len,vol){
+ const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.value=f;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+len*.2);g.gain.linearRampToValueAtTime(0,t+len);
+ o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len);
+}
+setInterval(()=>{
+ if(muted||!ac||ac.state!='running')return;
+ const chord=[[220,262,330],[175,220,262],[131,165,196],[196,247,294]][Math.floor(beat/8)%4];
+ if(beat%8==0){pad(chord[0]/2,4.8,.07);chord.forEach(f=>pad(f,4.8,.025))}
+ pad(chord[[0,1,2,1,2,1,0,1][beat%8]]*2,.55,.03);
+ if(W.length&&beat%2==0)pad(65,.25,.1);
+ beat++;
+},600);
+$('rules').onclick=()=>{
+ stop();
+ popup('ルール','',[['閉じる',false,()=>{}]]);
+ $('evx').innerHTML=`<div style="font-size:.9rem;line-height:1.7;max-height:55vh;overflow:auto"><b>目的</b><br>24か国をよい状態に保ち、できるだけ長く地球を守ります。1秒で1年進み、続いた年数がスコアです。<br><br><b>4つのステータス</b><br>環境・平和・経済・民心（0〜100）。放っておくと少しずつ下がります。<br><br><b>ゲームオーバー</b><br>・世界平均のうち<b>2つが15以下</b>になると地球滅亡<br>・毎年0.01%で各国が団結して反逆<br><br><b>国の滅亡</b><br>その国のステータスの<b>どれか2つが0</b>になると滅亡し、復興できません。人口の半分が近くの国へ移民として逃げます。<br><br><b>運営予算と施策</b><br>予算は経済と人口に応じて1年に最大15たまります（最大300）。国を選んで施策を打ちます。世界会議は15秒に1回だけです。停止中も施策は打てます。<br><br><b>人口</b><br>民心と経済が高いと増え、環境が30未満・戦争・災害で減ります。初期の2倍以上で「過密」、半分以下で「過疎」になり、全ステータスが下がりやすくなります（初期値に戻ると解除）。<br><br><b>イベント</b><br>・自動イベント：災害などで数値が変わります<br>・選択イベント：時間が止まり、対応を選びます<br>・戦争：赤い矢印で表示。責任者の確認なく始まることもあり、停戦命令で止められます<br><br><b>難易度</b><br>100年ごとにレベルが上がり、悪化や災害が増えます。</div>`;
+};
+const setBh=()=>document.documentElement.style.setProperty('--bh',$('bar').offsetHeight+'px');addEventListener('resize',setBh);setBh();
+reset();
+</script>
+</body>
+</html>
